@@ -1,0 +1,6 @@
+{
+  "name": "TutorHub",
+  "description": "Online teaching platform for teachers and students with live class sessions, course management, and UPI payments.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,268 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything unless explicitly permitted
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUpiFormat(vpa) {
+      return vpa is string &&
+        vpa.size() >= 5 &&
+        vpa.size() <= 80 &&
+        vpa.matches('^[a-zA-Z0-9._\\-]{2,64}@[a-zA-Z0-9]{2,64}$');
+    }
+
+    function isValidHttpsOrEmpty(url) {
+      return url is string &&
+        url.size() <= 300 &&
+        (url.size() == 0 || url.matches('^https://.*'));
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.role in ['STUDENT', 'TEACHER'] &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 80 && (data.upiId.size() == 0 || isValidUpiFormat(data.upiId)))) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 300));
+    }
+
+    function isValidCourse(data) {
+      return data.teacherId is string && isValidId(data.teacherId) &&
+        data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80 &&
+        data.teacherUpiId is string && data.teacherUpiId.size() <= 80 &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 50 &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 800 &&
+        data.feeInr is int && data.feeInr >= 0 && data.feeInr <= 500000 &&
+        ((data.feeInr == 0 && data.teacherUpiId.size() == 0) || isValidUpiFormat(data.teacherUpiId)) &&
+        data.scheduleLabel is string && data.scheduleLabel.size() >= 3 && data.scheduleLabel.size() <= 80 &&
+        data.coverKey in ['math', 'coding', 'general'] &&
+        data.status in ['PUBLISHED', 'ARCHIVED'] &&
+        (!('meetingUrl' in data) || isValidHttpsOrEmpty(data.meetingUrl));
+    }
+
+    function isValidLesson(data) {
+      return data.courseId is string && isValidId(data.courseId) &&
+        data.teacherId is string && isValidId(data.teacherId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+        data.summary is string && data.summary.size() <= 500 &&
+        data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 480 &&
+        data.orderIndex is int && data.orderIndex >= 1 && data.orderIndex <= 500 &&
+        data.sessionType in ['LIVE', 'RECORDED', 'NOTES'] &&
+        data.published is bool &&
+        (!('sessionLink' in data) || isValidHttpsOrEmpty(data.sessionLink));
+    }
+
+    function isValidPayment(data) {
+      return data.courseId is string && isValidId(data.courseId) &&
+        data.courseTitle is string && data.courseTitle.size() >= 1 && data.courseTitle.size() <= 100 &&
+        data.studentId is string && isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+        data.teacherId is string && isValidId(data.teacherId) &&
+        data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80 &&
+        data.payeeUpiId is string && data.payeeUpiId.size() <= 80 &&
+        data.amountInr is int && data.amountInr >= 0 && data.amountInr <= 500000 &&
+        ((data.amountInr == 0 && data.payeeUpiId.size() == 0) || isValidUpiFormat(data.payeeUpiId)) &&
+        data.txnRef is string && data.txnRef.size() >= 4 && data.txnRef.size() <= 40 && data.txnRef.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.status in ['PENDING', 'SUBMITTED', 'VERIFIED', 'REJECTED'] &&
+        (!('utrNumber' in data) || (data.utrNumber is string && data.utrNumber.size() <= 40)) &&
+        (!('upiResponse' in data) || (data.upiResponse is string && data.upiResponse.size() <= 300)) &&
+        (!('teacherNote' in data) || (data.teacherNote is string && data.teacherNote.size() <= 200));
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'email', 'role', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'role', 'upiId', 'bio', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        request.auth.uid == userId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'role', 'upiId', 'bio', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /courses/{courseId} {
+      allow get: if isSignedIn() && isValidId(courseId) && (existing().status == 'PUBLISHED' || existing().teacherId == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.status == 'PUBLISHED' || resource.data.teacherId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(courseId) &&
+        incoming().teacherId == request.auth.uid &&
+        incoming().keys().hasAll([
+          'teacherId', 'teacherName', 'teacherUpiId', 'title', 'subject',
+          'description', 'feeInr', 'scheduleLabel', 'coverKey', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'teacherId', 'teacherName', 'teacherUpiId', 'title', 'subject',
+          'description', 'feeInr', 'scheduleLabel', 'meetingUrl', 'coverKey', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        isValidCourse(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(courseId) &&
+        isValidCourse(incoming()) &&
+        existing().teacherId == request.auth.uid &&
+        incoming().teacherId == existing().teacherId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'teacherName', 'teacherUpiId', 'title', 'subject',
+          'description', 'feeInr', 'scheduleLabel', 'meetingUrl', 'coverKey', 'status',
+          'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(courseId) && existing().teacherId == request.auth.uid;
+
+      match /lessons/{lessonId} {
+        allow get: if isSignedIn() && isValidId(courseId) && isValidId(lessonId) &&
+          (existing().published == true || existing().teacherId == request.auth.uid);
+        allow list: if isSignedIn() && (resource.data.published == true || resource.data.teacherId == request.auth.uid);
+
+        allow create: if isSignedIn() &&
+          isValidId(courseId) &&
+          isValidId(lessonId) &&
+          incoming().courseId == courseId &&
+          incoming().teacherId == request.auth.uid &&
+          incoming().keys().hasAll([
+            'courseId', 'teacherId', 'title', 'summary', 'durationMinutes',
+            'orderIndex', 'sessionType', 'published', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'courseId', 'teacherId', 'title', 'summary', 'durationMinutes',
+            'orderIndex', 'sessionType', 'sessionLink', 'published', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+          incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+          isValidLesson(incoming()) &&
+          exists(/databases/$(database)/documents/courses/$(courseId)) &&
+          get(/databases/$(database)/documents/courses/$(courseId)).data.teacherId == request.auth.uid;
+
+        allow update: if isSignedIn() &&
+          isValidId(courseId) &&
+          isValidId(lessonId) &&
+          isValidLesson(incoming()) &&
+          existing().teacherId == request.auth.uid &&
+          incoming().teacherId == existing().teacherId &&
+          incoming().courseId == existing().courseId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'summary', 'durationMinutes', 'orderIndex',
+            'sessionType', 'sessionLink', 'published', 'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn() && isValidId(courseId) && isValidId(lessonId) && existing().teacherId == request.auth.uid;
+      }
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) &&
+        (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
+      allow list: if isSignedIn() &&
+        (resource.data.studentId == request.auth.uid || resource.data.teacherId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(paymentId) &&
+        incoming().studentId == request.auth.uid &&
+        incoming().keys().hasAll([
+          'courseId', 'courseTitle', 'studentId', 'studentName',
+          'teacherId', 'teacherName', 'payeeUpiId', 'amountInr',
+          'txnRef', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'courseId', 'courseTitle', 'studentId', 'studentName',
+          'teacherId', 'teacherName', 'payeeUpiId', 'amountInr',
+          'txnRef', 'status', 'utrNumber', 'upiResponse', 'teacherNote',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        ((incoming().amountInr > 0 && incoming().status == 'PENDING') || (incoming().amountInr == 0 && incoming().status == 'VERIFIED')) &&
+        isValidPayment(incoming()) &&
+        exists(/databases/$(database)/documents/courses/$(incoming().courseId)) &&
+        get(/databases/$(database)/documents/courses/$(incoming().courseId)).data.teacherId == incoming().teacherId &&
+        get(/databases/$(database)/documents/courses/$(incoming().courseId)).data.feeInr == incoming().amountInr &&
+        get(/databases/$(database)/documents/courses/$(incoming().courseId)).data.teacherUpiId == incoming().payeeUpiId;
+
+      allow update: if isSignedIn() &&
+        isValidId(paymentId) &&
+        isValidPayment(incoming()) &&
+        existing().status != 'VERIFIED' &&
+        existing().status != 'REJECTED' &&
+        incoming().courseId == existing().courseId &&
+        incoming().courseTitle == existing().courseTitle &&
+        incoming().studentId == existing().studentId &&
+        incoming().studentName == existing().studentName &&
+        incoming().teacherId == existing().teacherId &&
+        incoming().teacherName == existing().teacherName &&
+        incoming().payeeUpiId == existing().payeeUpiId &&
+        incoming().amountInr == existing().amountInr &&
+        incoming().txnRef == existing().txnRef &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+        (
+          (
+            existing().studentId == request.auth.uid &&
+            existing().status == 'PENDING' &&
+            incoming().status == 'SUBMITTED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'utrNumber', 'upiResponse', 'updatedAt']) &&
+            ('utrNumber' in incoming()) &&
+            incoming().utrNumber is string &&
+            incoming().utrNumber.size() >= 6 &&
+            incoming().utrNumber.size() <= 40
+          ) ||
+          (
+            existing().teacherId == request.auth.uid &&
+            (existing().status == 'PENDING' || existing().status == 'SUBMITTED') &&
+            (incoming().status == 'VERIFIED' || incoming().status == 'REJECTED') &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'teacherNote', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() &&
+        isValidId(paymentId) &&
+        existing().studentId == request.auth.uid &&
+        existing().status == 'PENDING';
+    }
+  }
+}

@@ -1,0 +1,139 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile storing role preference, Google identity info, and optional teacher UPI ID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "displayName": { "type": "string", "description": "Display name shown in courses and receipts." },
+        "email": { "type": "string", "description": "Private email address (owner-only access)." },
+        "photoUrl": { "type": "string", "description": "Optional profile avatar URL." },
+        "role": { "type": "string", "enum": ["STUDENT", "TEACHER"], "description": "Active workspace mode." },
+        "upiId": { "type": "string", "description": "Teacher UPI VPA (e.g. mentor@okaxis) used for receiving student fees." },
+        "bio": { "type": "string", "description": "Optional educator or learner bio." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "Online teaching batch or course published by an educator with INR fee and UPI ID.",
+      "type": "object",
+      "properties": {
+        "teacherId": { "type": "string", "description": "Creator UID." },
+        "teacherName": { "type": "string", "description": "Educator display name." },
+        "teacherUpiId": { "type": "string", "description": "Valid UPI VPA for receiving course fees." },
+        "title": { "type": "string", "description": "Course title." },
+        "subject": { "type": "string", "description": "Academic or skill subject." },
+        "description": { "type": "string", "description": "Detailed curriculum overview." },
+        "feeInr": { "type": "integer", "description": "Course fee in Indian Rupees (INR)." },
+        "scheduleLabel": { "type": "string", "description": "Live session schedule text." },
+        "meetingUrl": { "type": "string", "description": "Optional HTTPS live classroom link." },
+        "coverKey": { "type": "string", "enum": ["math", "coding", "general"], "description": "Illustration preset key." },
+        "status": { "type": "string", "enum": ["PUBLISHED", "ARCHIVED"], "description": "Visibility status." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "teacherId",
+        "teacherName",
+        "teacherUpiId",
+        "title",
+        "subject",
+        "description",
+        "feeInr",
+        "scheduleLabel",
+        "coverKey",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Lesson": {
+      "title": "Lesson",
+      "description": "Individual live session, recorded lecture, or study material inside a course.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "description": "Parent course ID." },
+        "teacherId": { "type": "string", "description": "Denormalized educator UID for flat list security." },
+        "title": { "type": "string", "description": "Lesson title." },
+        "summary": { "type": "string", "description": "Lesson overview or homework notes." },
+        "durationMinutes": { "type": "integer", "description": "Session duration in minutes." },
+        "orderIndex": { "type": "integer", "description": "Curriculum sequence number." },
+        "sessionType": { "type": "string", "enum": ["LIVE", "RECORDED", "NOTES"], "description": "Lesson delivery type." },
+        "sessionLink": { "type": "string", "description": "Optional HTTPS link to class or notes." },
+        "published": { "type": "boolean", "description": "Whether the lesson is visible to students." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "courseId",
+        "teacherId",
+        "title",
+        "summary",
+        "durationMinutes",
+        "orderIndex",
+        "sessionType",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Student UPI payment intent, UTR submission, and teacher verification record.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "description": "Target course ID." },
+        "courseTitle": { "type": "string", "description": "Snapshot of course title." },
+        "studentId": { "type": "string", "description": "Paying student UID." },
+        "studentName": { "type": "string", "description": "Paying student display name." },
+        "teacherId": { "type": "string", "description": "Course educator UID." },
+        "teacherName": { "type": "string", "description": "Course educator display name." },
+        "payeeUpiId": { "type": "string", "description": "Verified teacher UPI VPA at time of checkout." },
+        "amountInr": { "type": "integer", "description": "Exact course fee in INR." },
+        "txnRef": { "type": "string", "description": "Unique TutorHub UPI transaction reference (tr)." },
+        "status": { "type": "string", "enum": ["PENDING", "SUBMITTED", "VERIFIED", "REJECTED"], "description": "Payment verification lifecycle state." },
+        "utrNumber": { "type": "string", "description": "Optional 12-digit UPI UTR or transaction ID." },
+        "upiResponse": { "type": "string", "description": "Optional parsed response string from UPI intent." },
+        "teacherNote": { "type": "string", "description": "Optional verification or rejection note from teacher." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "courseId",
+        "courseTitle",
+        "studentId",
+        "studentName",
+        "teacherId",
+        "teacherName",
+        "payeeUpiId",
+        "amountInr",
+        "txnRef",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profiles."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "Online teaching courses."
+    },
+    "/courses/{courseId}/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/Lesson" },
+      "description": "Course lessons and live session links."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Student UPI payment and enrollment records."
+    }
+  }
+}

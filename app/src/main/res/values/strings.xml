@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">TutorHub</string>
+    <string name="tagline">Live Online Classes &amp; Direct UPI Fee Payments</string>
+    <string name="action_sign_in_google">Sign in with Google</string>
+    <string name="action_sign_out">Sign out</string>
+    <string name="nav_discover">Discover</string>
+    <string name="nav_studio">Studio</string>
+    <string name="nav_classes">My Classes</string>
+    <string name="nav_payments">UPI Ledger</string>
+    <string name="nav_profile">Profile</string>
+    <string name="role_student">Student</string>
+    <string name="role_teacher">Teacher</string>
+    <string name="action_pay_upi">Pay via UPI</string>
+    <string name="action_enroll_free">Enroll Free</string>
+    <string name="action_create_course">New Course</string>
+    <string name="action_add_lesson">Add Lesson</string>
+    <string name="action_join_live">Join Live Class</string>
+    <string name="action_verify_payment">Verify &amp; Enroll</string>
+    <string name="action_decline_payment">Decline</string>
+</resources>
